@@ -75,7 +75,7 @@ async function readBody(res) {
 
 /**
  * Tell DELTA what this person just did. A missed line does not block the page.
- * @param {"page"|"tool"|"report"|"run"|"send"|"on"|"off"} kind
+ * @param {"page"|"tool"|"report"|"run"|"save"|"send"|"email"|"theme"|"on"|"off"} kind
  * @param {string} [name]
  */
 export function recordActivity(kind, name = "") {
@@ -112,12 +112,15 @@ export async function fetchRack() {
 /**
  * Ask DELTA to log in to one service and report that result.
  * A 4xx with `{ ok: false, error }` is the service's answer, not a transport failure.
+ * `record` writes a "Tested …" line. Health checks on sign-in pass false.
  * @param {string} connectionId
+ * @param {{ record?: boolean }} [opts]
  * @returns {Promise<{ ok?: boolean, error?: string, detail?: string, message?: string }>}
  */
-export async function testRackConnection(connectionId) {
+export async function testRackConnection(connectionId, opts = {}) {
+  const quiet = opts.record === false ? "?quiet=1" : "";
   const res = await withRackAuth((headers) =>
-    fetch(`${RACK_ORIGIN}/api/connections/${encodeURIComponent(connectionId)}/test`, {
+    fetch(`${RACK_ORIGIN}/api/connections/${encodeURIComponent(connectionId)}/test${quiet}`, {
       method: "POST",
       cache: "no-store",
       headers,

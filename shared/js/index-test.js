@@ -18,14 +18,14 @@ import { oceanicNightScene } from "./themes/oceanic-night.js";
 import { rainyDriveScene } from "./themes/rainy-drive.js?v=20261123-follow-truck";
 import { yuleNightScene } from "./themes/yule-night.js?v=20261120-hourly-sleigh";
 import { initTheme } from "./theme.js?v=20261123-slate-linen";
-import { filterReleases, mergeChangelogs } from "./app-changelog.js?v=20261123-outlook-message";
+import { filterReleases, mergeChangelogs } from "./app-changelog.js?v=20261130-activity-log";
 import { getValue, parseCellDate, safeFloat } from "../../portals/dalko/js/data/context.js";
 import { getFilteredRows } from "../../portals/dalko/js/data/filters.js?v=20260916-bugsweep";
 import { rowMatchesAccessorialType } from "../../portals/dalko/js/analytics/accessorials.js?v=20261005-opcarrier";
 import { fmtInt, fmtMoney, fmtPct } from "../../portals/dalko/js/ui/format.js";
 import { NAV_ITEMS as GB_NAV, findTool } from "../../portals/glassbox/js/catalog.js?v=20261023-ttx";
 import { launchTool } from "../../portals/glassbox/js/tool-loader.js?v=20261123-outlook-mail";
-import { renderClientReports, renderSection, renderThemes } from "../../portals/glassbox/js/views.js?v=20261123-header-note";
+import { renderClientReports, renderSection, renderThemes } from "../../portals/glassbox/js/views.js?v=20261130-activity";
 import { mountSidebarCalendar } from "../../portals/glassbox/js/calendar.js?v=20261123-builtin";
 import { mountSidebarTodo } from "../../portals/glassbox/js/todo.js?v=20261123-outlook-mail";
 import { mountCarrierPricing, reloadCarrierPricing } from "../../portals/carrier-pricing/js/mount.js?v=20261123-save-note";
@@ -44,7 +44,7 @@ import {
   signOut,
 } from "./auth.js?v=20261123-outlook-mail";
 import { AUTH_ALLOWED_DOMAIN, AUTH_CLIENT_ID, AUTH_TENANT_ID } from "./auth-config.js?v=20260915-app3";
-import { fetchRack, rackAuthHeaders, recordActivity, testRackConnection, RACK_ORIGIN } from "./ftp-rack.js?v=20261123-outlook-mail";
+import { fetchRack, rackAuthHeaders, recordActivity, testRackConnection, RACK_ORIGIN } from "./ftp-rack.js?v=20261130-quiet-probe";
 import { loadLocalWeather, weatherCardHtml } from "./weather.js?v=20261123-zip-16150";
 import {
   allowsAction,
@@ -1034,7 +1034,6 @@ async function bootAuth() {
   if (authed) {
     setShellView(new URLSearchParams(location.search).get("view") || "home");
     revealApp();
-    notePage();
   } else lockApp();
   setSplashReady(!authed);
   return authed;
@@ -1064,8 +1063,6 @@ async function signInFromSplash() {
     if (carrierWasMounted && shellView === "carrier-pricing") reloadCarrierPricing();
     revealApp();
     recordActivity("on");
-    lastNoted = "";
-    notePage();
     void probeAllIntegrations();
     return;
   }
@@ -1107,8 +1104,6 @@ async function onAuthAction() {
     if (carrierWasMounted && shellView === "carrier-pricing") reloadCarrierPricing();
     revealApp();
     recordActivity("on");
-    lastNoted = "";
-    notePage();
     void probeAllIntegrations();
   } else {
     stopCrmWatch();
@@ -1420,14 +1415,14 @@ async function probeFmcsa() {
   }
 }
 
-async function probeFtpService(unit) {
+async function probeFtpService(unit, { record = false } = {}) {
   const id = ftpStatusId(unit);
   INTEG_NAMES[id] = unit.name || unit.id;
   TITLES[`integrations-${id}`] = unit.name || "File transfer";
   if (!integLabs[id]) integLabs[id] = { idle: "Check the FTP login.", busy: "Checking the login…", html: "" };
   setIntegHealth(id, "testing", "Checking");
   try {
-    const data = await testRackConnection(unit.id);
+    const data = await testRackConnection(unit.id, { record });
     if (data.ok) {
       const detail = String(data.detail || data.message || "Logged in.");
       integLabs[id].html = labLane(serviceUrl(unit) || unit.name || "FTP", detail);
@@ -1833,7 +1828,7 @@ function paintSettings() {
   document.getElementById("entra-test")?.addEventListener("click", () => void probeEntra());
   ftpUnits?.forEach((unit) => {
     const id = ftpStatusId(unit);
-    document.getElementById(`${id}-test`)?.addEventListener("click", () => void probeFtpService(unit));
+    document.getElementById(`${id}-test`)?.addEventListener("click", () => void probeFtpService(unit, { record: true }));
   });
   document.getElementById("fmcsa-test")?.addEventListener("click", () => void probeFmcsa());
   document.getElementById("currency-test")?.addEventListener("click", () => void probeCurrency());
@@ -2070,6 +2065,12 @@ function pageName() {
   return TITLES[shellView] || shellView || "Home";
 }
 
+function menuLabel(view) {
+  const button = document.querySelector(`#app-nav [data-view="${CSS.escape(view)}"]`);
+  const text = button?.textContent?.replace(/\s+/g, " ").trim();
+  return text || pageName();
+}
+
 function notePage(name = pageName()) {
   const label = String(name || "").trim();
   if (!label || !getAccount()) return;
@@ -2077,6 +2078,54 @@ function notePage(name = pageName()) {
   if (lastNoted === key) return;
   lastNoted = key;
   recordActivity("page", label);
+}
+
+/** @param {HTMLButtonElement} button */
+function buttonFace(button) {
+  const labeled = button.querySelector("[data-run-label]");
+  return (labeled?.textContent || button.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+/** @param {HTMLButtonElement} button */
+function toolName(button) {
+  const host = button.closest(".gb-tool");
+  const title = host?.querySelector(".gb-tool-title, h1")?.textContent?.replace(/\s+/g, " ").trim();
+  if (title) return title;
+  return host?.getAttribute("data-tool")?.trim() || "";
+}
+
+/** Run, save, send, and email clicks. Menu moves are recorded separately. @param {HTMLButtonElement} button */
+function noteClick(button) {
+  const face = buttonFace(button);
+  const tool = toolName(button);
+  if (
+    button.closest("[data-email-slot], .gb-board-email") ||
+    button.hasAttribute("data-email-carriers")
+  ) {
+    recordActivity("email", tool || face || "Email");
+    return;
+  }
+  if (button.id === "cp-save") {
+    const carrier = button.closest("form")?.querySelector("[name=carrier]");
+    const name = carrier instanceof HTMLInputElement ? carrier.value.trim() : "";
+    recordActivity("save", name || "Carrier Pricing");
+    return;
+  }
+  if (button.closest("#carrier-pricing-host") && button.hasAttribute("data-email")) {
+    recordActivity("email", "Carrier Pricing");
+    return;
+  }
+  if (button.hasAttribute("data-perm-save")) {
+    recordActivity("save", "Permissions");
+    return;
+  }
+  if (!button.hasAttribute("data-run") && !button.hasAttribute("data-send")) return;
+  const name = tool || face;
+  if (!name) return;
+  if (button.hasAttribute("data-send")) recordActivity("send", name);
+  else if (/save/i.test(face)) recordActivity("save", name);
+  else if (shellView === "client-reports" || /report/i.test(name)) recordActivity("report", name);
+  else recordActivity("run", name);
 }
 
 function setShellView(id) {
@@ -2128,7 +2177,7 @@ function setShellView(id) {
   }
   paintNav();
   paintChrome();
-  notePage();
+  notePage(menuLabel(shellView));
 }
 
 function onInsightsRefresh() {
@@ -2163,6 +2212,12 @@ function init() {
   initTheme();
   window.addEventListener("dalko-theme", () => {
     if (shellView === "insights") setInsightsView(snap().activeView || insightsPage);
+  });
+  window.addEventListener("dalko-activity", (event) => {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    const kind = String(detail?.kind || "");
+    const name = String(detail?.name || "").trim();
+    if (kind && name) recordActivity(kind, name);
   });
 
   initDalkoPortal({
@@ -2217,13 +2272,9 @@ function init() {
       if (label) notePage(label);
       return;
     }
-    const button = target.closest("[data-run], [data-send]");
+    const button = target.closest("button");
     if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-    const title = button.closest("section")?.querySelector(".gb-tool-title")?.textContent?.trim();
-    if (!title) return;
-    if (button.hasAttribute("data-send")) recordActivity("send", title);
-    else if (shellView === "client-reports" || /report/i.test(title)) recordActivity("report", title);
-    else recordActivity("run", title);
+    noteClick(button);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeMenus();

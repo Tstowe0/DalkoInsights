@@ -12,6 +12,14 @@ export const SHELL_RELEASES = [
     productId: "shell",
     version: "",
     items: [
+      "Activity logging records sign-in, sign-out, each menu page, each tool opened, Run, Save, Send, Email, and a theme change. Signing in no longer writes a test line for every file transfer.",
+    ],
+  },
+  {
+    product: "Dashboard",
+    productId: "shell",
+    version: "",
+    items: [
       "Email on an agreement with files opens an Outlook message that already has those files attached.",
       "On an agreement, choose a file and click Upload. The file appears under Agreement Files immediately. Save record stores it.",
       "Local weather uses this computer. If that location is declined, the forecast is for 16150.",

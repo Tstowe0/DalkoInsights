@@ -147,8 +147,10 @@ export function renderThemes(workspace, { settings = false } = {}) {
   workspace.querySelectorAll("[data-theme-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = /** @type {HTMLElement} */ (btn).dataset.themeId;
-      if (!id) return;
+      if (!id || id === getThemeId()) return;
+      const name = THEMES.find((theme) => theme.id === id)?.name || id;
       setTheme(id);
+      window.dispatchEvent(new CustomEvent("dalko-activity", { detail: { kind: "theme", name } }));
       renderThemes(workspace, { settings });
     });
   });
