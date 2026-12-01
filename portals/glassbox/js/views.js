@@ -1,5 +1,5 @@
-import { CLIENT_REPORT_BANDS, getSection, NAV_ITEMS } from "./catalog.js?v=20261023-ttx";
-import { menuIconUrl, tileIconUrl } from "./icons.js?v=20261023-ttx";
+import { CLIENT_REPORT_BANDS, getSection, NAV_ITEMS } from "./catalog.js?v=20261201-fuelcalc";
+import { menuIconUrl, tileIconUrl } from "./icons.js?v=20261201-fuelicon";
 import { THEME_GROUPS, THEMES, getThemeId, setTheme } from "../../../shared/js/theme.js?v=20261123-slate-linen";
 
 /**

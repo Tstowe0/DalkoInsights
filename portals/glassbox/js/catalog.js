@@ -78,6 +78,7 @@ export const SECTIONS = [
       makeTool("Data Tools/Carrier Search.js", { hideTile: true }),
       makeTool("Data Tools/Carrier Performance.js"),
       makeTool("Data Tools/Currency Converter.js"),
+      makeTool("Data Tools/DALKO Fuel Calculator.js"),
       makeTool("Data Tools/Value Standardizer.js"),
       makeTool("Data Tools/Data Dump Merger.js"),
       makeTool("Data Tools/Email Grouper.js"),

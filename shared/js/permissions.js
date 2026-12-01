@@ -5,7 +5,7 @@
  */
 
 import { NAV_ITEMS as INSIGHT_NAV } from "../../portals/dalko/js/ui/nav.js?v=20260923-desk";
-import { CLIENT_REPORT_BANDS, SECTIONS } from "../../portals/glassbox/js/catalog.js?v=20261023-ttx";
+import { CLIENT_REPORT_BANDS, SECTIONS } from "../../portals/glassbox/js/catalog.js?v=20261201-fuelcalc";
 import { AUTH_ALLOWED_DOMAIN } from "./auth-config.js?v=20260915-app3";
 import { getAccessToken, getAccount, getEmail, getRackToken } from "./auth.js?v=20261123-outlook-mail";
 import { confirmDialog } from "./dialog.js?v=20261006-nobrand";
@@ -43,6 +43,7 @@ const DELETE_TOOLS = new Set(["Excel Trimmer"]);
 const CLEAR_ONLY = new Set([
   "Zip Calculator",
   "Currency Converter",
+  "DALKO Fuel Calculator",
   "Maddox Carrier Email",
   "A. Stucki Carrier Email",
 ]);

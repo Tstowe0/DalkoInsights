@@ -31,6 +31,7 @@ export function tileIconUrl(label) {
   const aliases = {
     "Carrier Search": "Carrier Performance.png",
     "Data Dump Merger": "Data Dump Breakdown.png",
+    "DALKO Fuel Calculator": "RLCA Matrix Parser.png",
     "NMFC Calculator": "Zip Calculator.png",
     "NMFC Calculator (WIP)": "Zip Calculator.png",
     "TTX On Time": "Carrier On Time Merger.png",

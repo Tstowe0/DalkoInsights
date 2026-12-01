@@ -12,6 +12,8 @@ export const SHELL_RELEASES = [
     productId: "shell",
     version: "",
     items: [
+      "DALKO Fuel Calculator looks up the U.S. diesel average and DALKO fuel percent for a date, then splits a freight amount into the new linehaul and fuel.",
+      "Phinia Weekly splits ABF loads that have no fuel. The pickup date selects the stored U.S. diesel Monday, the DALKO FSC table supplies the percent, and that percent comes out of the linehaul.",
       "Activity logging records sign-in, sign-out, each menu page, each tool opened, Run, Save, Send, Email, and a theme change. Signing in no longer writes a test line for every file transfer.",
     ],
   },

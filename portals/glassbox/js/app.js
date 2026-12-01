@@ -1,5 +1,5 @@
-import { NAV_ITEMS, findTool } from "./catalog.js?v=20261023-ttx";
-import { launchTool } from "./tool-loader.js?v=20261123-carrier-access";
+import { NAV_ITEMS, findTool } from "./catalog.js?v=20261201-fuelcalc";
+import { launchTool } from "./tool-loader.js?v=20261201-fuelcalc";
 import { mountSidebarCalendar } from "./calendar.js?v=20261123-builtin";
 import { mountSidebarTodo } from "./todo.js?v=20261123-todo-owner-delete";
 import {
@@ -9,7 +9,7 @@ import {
   renderClientReports,
   renderChangelog,
   renderThemes,
-} from "./views.js?v=20261123-slate-linen";
+} from "./views.js?v=20261201-fuelicon";
 import { paintSidebarGreeting } from "../../../shared/js/auth.js?v=20260915-greet";
 
 const LOGO = new URL("../images/logo.png", import.meta.url).href;

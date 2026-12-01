@@ -26,6 +26,98 @@ function mdyNoPad(d) {
   return `${d.getMonth() + 1}.${d.getDate()}.${d.getFullYear()}`;
 }
 
+/** @param {unknown} value */
+function money(value) {
+  const n = Number(String(value ?? "").replace(/[,$]/g, ""));
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n * 100) / 100;
+}
+
+/** Pickup date as YYYY-MM-DD. Column M is the expected ship date. */
+function pickupKey(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${value.getFullYear()}-${month}-${day}`;
+  }
+  const text = String(value ?? "").trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(text);
+  if (us) return `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}`;
+  return "";
+}
+
+/**
+ * @param {Record<string, unknown>} row
+ * @param {{ weeks: { date: string, price: number }[], bands: { rateFrom: number, rateTo: number, rate: number }[] }} tables
+ */
+function splitAbfFuel(row, tables) {
+  const carrier = String(row.Carrier ?? "");
+  if (!/ABF/i.test(carrier)) return "skip";
+  const fuelNow = money(row[" 405 - Fuel Surcharge"]);
+  if (fuelNow !== null && fuelNow !== 0) return "skip";
+  const linehaul = money(row.Linehaul);
+  if (linehaul === null || linehaul <= 0) return "skip";
+  const pickup = pickupKey(row["Earliest Requested Pick-up Date"]);
+  const load = String(row["TMC Order Number"] || "").trim();
+  if (!pickup) return load ? `${load} has no pickup date` : "A load has no pickup date";
+  let week = null;
+  for (const item of tables.weeks) {
+    if (item.date <= pickup) week = item;
+    else break;
+  }
+  if (!week) return `${load || pickup} has no EIA Monday on or before ${pickup}`;
+  const price = Math.round(Number(week.price) * 1000) / 1000;
+  const band = tables.bands.find((item) => price >= item.rateFrom && price <= item.rateTo + 1e-9);
+  if (!band) return `${load || pickup} has no DALKO FSC band for $${price.toFixed(3)}`;
+  const fuel = money(linehaul * (band.rate / 100));
+  if (fuel === null) return `${load || pickup} could not be split`;
+  row[" 405 - Fuel Surcharge"] = fuel;
+  row.Linehaul = money(linehaul - fuel);
+  return "split";
+}
+
+/**
+ * @param {{ log?: (msg: string) => void }} [run]
+ */
+async function loadFuelTables(run) {
+  const { RACK_ORIGIN, rackAuthHeaders } = await import("../../../../shared/js/ftp-rack.js?v=20261123-outlook-mail");
+  let res;
+  try {
+    res = await fetch(`${RACK_ORIGIN}/api/diesel`, {
+      cache: "no-store",
+      headers: await rackAuthHeaders(),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (/sign in/i.test(message)) throw err instanceof Error ? err : new Error(message);
+    throw new Error("The diesel tables could not be reached.");
+  }
+  /** @type {{ ok?: boolean, error?: string, weeks?: { date: string, price: number }[], bands?: { rateFrom: number, rateTo: number, rate: number }[], added?: string[], latest?: string, needKey?: boolean }} */
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+  if (res.status === 401 || res.status === 403) throw new Error("Sign in again to use the diesel tables.");
+  if (!res.ok || !data.ok || !Array.isArray(data.weeks) || !Array.isArray(data.bands)) {
+    throw new Error(data.error || `The rack answered ${res.status}.`);
+  }
+  data.weeks.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  data.bands.sort((a, b) => a.rateFrom - b.rateFrom);
+  const log = run && run.log;
+  if (typeof log === "function") {
+    const added = Array.isArray(data.added) ? data.added : [];
+    if (added.length) log(`ABF fuel: added EIA ${added.join(", ")}.`);
+    if (data.needKey) log("ABF fuel: EIA_API_KEY is not on the rack. Stored weeks were used.");
+    else if (data.error) log(`ABF fuel: ${data.error}`);
+    else if (data.latest) log(`ABF fuel: EIA is current through ${data.latest}.`);
+  }
+  return data;
+}
+
 /** Stringify like Python str(Timestamp) / str(cell). */
 function pyStr(v) {
   if (v == null || v === "") return "";
@@ -160,8 +252,9 @@ Workflow:
 2. Use Ship Dates covering the beginning of the year through last Saturday. (This gives us a YTD and previous week tabs in one process.)
 3. Upload that report into the tool.
 4. The tool will generate the final output with Year to Date and Previous Week tabs.
-5. Use Email External to prefill your email client with recipients and subject.
-6. All progress is reported in the launcher console.`,
+5. ABF loads with no fuel are split from the weekly U.S. diesel average and the DALKO FSC table. The pickup date chooses the Monday. Fuel is that percent of the linehaul, and the linehaul drops by the same amount.
+6. Use Email External to prefill your email client with recipients and subject.
+7. All progress is reported in the launcher console.`,
     howto: {
       type: "Data Dump",
       date: "Ship Date",
@@ -169,9 +262,29 @@ Workflow:
       clients: "Phinia",
     },
     sheetName: "Year to Date",
-    async buildWorkbook(buffer) {
+    async buildWorkbook(buffer, run) {
       const { rows, headers } = workbookToObjects(buffer);
       const mapped = rows.map((row) => mapPhiniaRow(row, headers));
+      const log = run && typeof run.log === "function" ? run.log : () => {};
+      try {
+        const tables = await loadFuelTables(run);
+        const notes = [];
+        let split = 0;
+        for (const item of mapped) {
+          const result = splitAbfFuel(item.row, tables);
+          if (result === "split") split += 1;
+          else if (result !== "skip") notes.push(result);
+        }
+        log(`ABF fuel: split ${split.toLocaleString()} loads.`);
+        if (notes.length) {
+          const shown = notes.slice(0, 8).join("; ");
+          const more = notes.length > 8 ? ` (+${notes.length - 8} more)` : "";
+          log(`ABF fuel: left all-in: ${shown}${more}`);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "The diesel tables could not be read.";
+        log(`ABF fuel: ${message} ABF loads were left all-in.`);
+      }
 
       const today = startOfDay(new Date());
       const ytdStart = new Date(today.getFullYear(), 0, 1);

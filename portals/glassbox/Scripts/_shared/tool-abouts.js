@@ -27,6 +27,10 @@ export const TOOL_ABOUTS = {
     about: "Ops load form that BCCs A. Stucki carriers with a quote-request email built from origin, destination, and shipment fields.",
     technical: "See the tool workspace instructions after opening.",
   },
+  "DALKO Fuel Calculator": {
+    about: "Look up the DALKO fuel percent for a date and split a freight amount into linehaul and fuel.",
+    technical: "Date:\nThe date selects the latest EIA Monday on or before that day from dalkoinsights-EIAweeklyUSfuelAvg. The series is the U.S. ultra-low sulfur diesel average.\n\nPercent:\nThat price is matched to a band in dalkoinsights-DalkoFSC. The band rate is a percent of the freight amount.\n\nSplit:\nFuel = freight × percent. New freight = freight − fuel. The two amounts add back to the freight that was typed.",
+  },
   "Currency Converter": {
     about: "Turn a foreign-currency invoice into marked-up amounts in another currency (default CAD → USD), with GST/HST calculated as a percent of the other charges.",
     technical: `Concept:

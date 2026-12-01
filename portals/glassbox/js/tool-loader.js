@@ -2,7 +2,7 @@
  * Resolves and loads a tool module from Scripts/ (mirrors Python _launch_tool).
  */
 
-import { gateToolButtons } from "../../../shared/js/permissions.js?v=20261123-outlook-mail";
+import { gateToolButtons } from "../../../shared/js/permissions.js?v=20261201-fuelcalc";
 
 /**
  * @typedef {object} ToolContext
