@@ -1,5 +1,5 @@
 import { mountAboutSlide } from "../_shared/about-slide.js";
-import { RACK_ORIGIN, rackAuthHeaders } from "../../../../shared/js/ftp-rack.js?v=20261123-outlook-mail";
+import { RACK_ORIGIN, rackAuthHeaders } from "../../../../shared/js/ftp-rack.js?v=20261202-todo-auth";
 
 export const meta = {
   id: "Carrier Search",

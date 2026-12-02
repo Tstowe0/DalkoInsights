@@ -82,7 +82,7 @@ function splitAbfFuel(row, tables) {
  * @param {{ log?: (msg: string) => void }} [run]
  */
 async function loadFuelTables(run) {
-  const { RACK_ORIGIN, rackAuthHeaders } = await import("../../../../shared/js/ftp-rack.js?v=20261123-outlook-mail");
+  const { RACK_ORIGIN, rackAuthHeaders } = await import("../../../../shared/js/ftp-rack.js?v=20261202-todo-auth");
   let res;
   try {
     res = await fetch(`${RACK_ORIGIN}/api/diesel`, {

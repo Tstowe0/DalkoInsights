@@ -63,7 +63,7 @@ function bandFor(bands, price) {
 
 /** @param {{ log?: (msg: string) => void }} ctx */
 async function loadFuelTables(ctx) {
-  const { RACK_ORIGIN, rackAuthHeaders } = await import("../../../../shared/js/ftp-rack.js?v=20261123-outlook-mail");
+  const { RACK_ORIGIN, rackAuthHeaders } = await import("../../../../shared/js/ftp-rack.js?v=20261202-todo-auth");
   let res;
   try {
     res = await fetch(`${RACK_ORIGIN}/api/diesel`, {

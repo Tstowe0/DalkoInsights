@@ -154,6 +154,7 @@ export async function initAuth() {
   if (result?.account) {
     pca.setActiveAccount(result.account);
     activeAccount = await rejectIfDisallowed(result.account);
+    if (activeAccount) remember(result);
     rememberGreetingName(activeAccount);
     return { account: activeAccount, justSignedIn: Boolean(activeAccount) };
   }
@@ -205,17 +206,55 @@ function remember(result) {
   if (result.accessToken) savedAccess = result.accessToken;
 }
 
-/** The rack can check the sign-in token. A Graph access token is for Microsoft, not the rack. */
-export function getRackToken() {
-  return savedId || savedAccess || "";
+/** Unix expiry in ms, or 0 when the token has no readable exp. */
+function jwtExpMs(token) {
+  const part = String(token || "").split(".")[1];
+  if (!part) return 0;
+  try {
+    const padded = part.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (part.length % 4)) % 4);
+    const exp = Number(JSON.parse(atob(padded)).exp);
+    return Number.isFinite(exp) ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
 }
 
-export async function getAccessToken(opts = {}) {
+/**
+ * The rack accepts the sign-in token or the Graph access token.
+ * Send whichever one stays valid longer so an expired id token is not reused
+ * while the access token is still good.
+ */
+export function getRackToken() {
+  const idExp = jwtExpMs(savedId);
+  const accessExp = jwtExpMs(savedAccess);
+  if (savedId && idExp >= accessExp) return savedId;
+  return savedAccess || savedId || "";
+}
+
+/** One Microsoft token request at a time. Parallel silent calls were failing the losers. */
+let tokenChain = Promise.resolve();
+
+/**
+ * @param {() => Promise<string | null>} work
+ */
+function enqueueToken(work) {
+  const run = tokenChain.then(work, work);
+  tokenChain = run.then(
+    () => {},
+    () => {}
+  );
+  return run;
+}
+
+/**
+ * @param {{ interactive?: boolean, remember?: boolean, scopes?: string[], forceRefresh?: boolean }} opts
+ */
+async function acquireAccessToken(opts) {
   if (!pca || !activeAccount) return null;
   const interactive = opts.interactive !== false;
   const keep = opts.remember !== false;
   const scopes = Array.isArray(opts.scopes) && opts.scopes.length ? opts.scopes : AUTH_SCOPES;
-  const request = { scopes, account: activeAccount };
+  const request = { scopes, account: activeAccount, forceRefresh: Boolean(opts.forceRefresh) };
   try {
     const silent = await pca.acquireTokenSilent(request);
     if (keep) remember(silent);
@@ -234,6 +273,10 @@ export async function getAccessToken(opts = {}) {
       return null;
     }
   }
+}
+
+export function getAccessToken(opts = {}) {
+  return enqueueToken(() => acquireAccessToken(opts));
 }
 
 const GREETING_NAME_KEY = "dalko.insights.greetingName";
@@ -344,6 +387,7 @@ export async function signInPopup() {
   if (!result?.account) return null;
   pca.setActiveAccount(result.account);
   activeAccount = await rejectIfDisallowed(result.account);
+  if (activeAccount) remember(result);
   rememberGreetingName(activeAccount);
   return activeAccount;
 }

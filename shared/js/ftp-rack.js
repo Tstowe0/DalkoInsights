@@ -1,4 +1,4 @@
-import { getAccessToken, getAccount, getRackToken } from "./auth.js?v=20261123-outlook-mail";
+import { getAccessToken, getAccount, getRackToken } from "./auth.js?v=20261202-todo-auth";
 
 /**
  * Bridge to the FTP rack on DELTA at https://delta.shipdalko.com.
@@ -18,22 +18,49 @@ export function isLocalBuild() {
   );
 }
 
+const RENEW_BEFORE_MS = 2 * 60 * 1000;
+
 let cachedToken = "";
+let cachedExp = 0;
 /** @type {Promise<string> | null} */
 let tokenFlight = null;
+let popupAt = 0;
+
+/** @param {string} token */
+function jwtExpMs(token) {
+  const part = String(token || "").split(".")[1];
+  if (!part) return 0;
+  try {
+    const padded = part.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (part.length % 4)) % 4);
+    const exp = Number(JSON.parse(atob(padded)).exp);
+    return Number.isFinite(exp) ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** @param {string} token */
+function rememberRackToken(token) {
+  cachedToken = token || "";
+  cachedExp = jwtExpMs(cachedToken);
+}
+
+function rackTokenFresh() {
+  return Boolean(cachedToken) && cachedExp - Date.now() > RENEW_BEFORE_MS;
+}
 
 /**
- * One sign-in for every rack call. Parallel checks were each asking Microsoft
- * at the same time, and the losers came back with no token.
+ * Reuse a live token. Near expiry, ask Microsoft once for a new one.
+ * Do not open a sign-in window from here — the to-do list polls in the background.
  */
 function rackToken() {
-  if (cachedToken) return Promise.resolve(cachedToken);
+  if (rackTokenFresh()) return Promise.resolve(cachedToken);
   if (!tokenFlight) {
     tokenFlight = (async () => {
       try {
-        await getAccessToken({ interactive: false });
-        if (!getRackToken() && getAccount()) await getAccessToken({ interactive: true });
-        cachedToken = getRackToken();
+        const renew = Boolean(cachedToken);
+        await getAccessToken({ interactive: false, forceRefresh: renew });
+        rememberRackToken(getRackToken());
         return cachedToken;
       } finally {
         tokenFlight = null;
@@ -52,17 +79,60 @@ export async function rackAuthHeaders(extra = {}) {
 }
 
 /**
+ * Silent refresh after a rejected token. A popup is only for a direct user action,
+ * and at most once a minute.
+ * @param {boolean} interactive
+ */
+async function refreshRackToken(interactive) {
+  cachedToken = "";
+  cachedExp = 0;
+  await getAccessToken({ interactive: false, forceRefresh: true });
+  if (!getRackToken() && interactive && getAccount() && Date.now() - popupAt > 60_000) {
+    popupAt = Date.now();
+    await getAccessToken({ interactive: true, forceRefresh: true });
+  }
+  rememberRackToken(getRackToken());
+  return cachedToken;
+}
+
+/**
  * @param {(headers: Record<string, string>) => Promise<Response>} run
  * @param {boolean} [retried]
+ * @param {boolean} [interactive]
  */
-async function withRackAuth(run, retried = false) {
-  const res = await run(await rackAuthHeaders());
+async function withRackAuth(run, retried = false, interactive = false) {
+  let res;
+  try {
+    res = await run(await rackAuthHeaders());
+  } catch (error) {
+    if (retried || !/sign in/i.test(String(error instanceof Error ? error.message : error))) throw error;
+    if (!(await refreshRackToken(interactive))) throw error;
+    return withRackAuth(run, true, interactive);
+  }
   if (res.status !== 401 || retried) return res;
-  cachedToken = "";
-  if (getAccount()) await getAccessToken({ interactive: true });
-  cachedToken = getRackToken();
-  if (!cachedToken) return res;
-  return withRackAuth(run, true);
+  if (!(await refreshRackToken(interactive))) return res;
+  return withRackAuth(run, true, interactive);
+}
+
+/**
+ * Rack JSON call that renews the sign-in once on a 401.
+ * Background callers leave `interactive` false so a poll cannot open a login window.
+ * @param {string} path
+ * @param {RequestInit & { interactive?: boolean }} [options]
+ */
+export async function rackFetch(path, options = {}) {
+  const { headers: optionHeaders, interactive, ...rest } = options;
+  const extra = rest.body ? { "Content-Type": "application/json" } : {};
+  return withRackAuth(
+    (headers) =>
+      fetch(`${RACK_ORIGIN}${path}`, {
+        ...rest,
+        cache: "no-store",
+        headers: { ...headers, ...extra, ...(optionHeaders || {}) },
+      }),
+    false,
+    interactive === true
+  );
 }
 
 async function readBody(res) {

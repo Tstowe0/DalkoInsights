@@ -24,11 +24,11 @@ import { getFilteredRows } from "../../portals/dalko/js/data/filters.js?v=202609
 import { rowMatchesAccessorialType } from "../../portals/dalko/js/analytics/accessorials.js?v=20261005-opcarrier";
 import { fmtInt, fmtMoney, fmtPct } from "../../portals/dalko/js/ui/format.js";
 import { NAV_ITEMS as GB_NAV, findTool } from "../../portals/glassbox/js/catalog.js?v=20261023-ttx";
-import { launchTool } from "../../portals/glassbox/js/tool-loader.js?v=20261123-outlook-mail";
+import { launchTool } from "../../portals/glassbox/js/tool-loader.js?v=20261202-todo-auth";
 import { renderClientReports, renderSection, renderThemes } from "../../portals/glassbox/js/views.js?v=20261130-activity";
 import { mountSidebarCalendar } from "../../portals/glassbox/js/calendar.js?v=20261123-builtin";
-import { mountSidebarTodo } from "../../portals/glassbox/js/todo.js?v=20261123-outlook-mail";
-import { mountCarrierPricing, reloadCarrierPricing } from "../../portals/carrier-pricing/js/mount.js?v=20261123-save-note";
+import { mountSidebarTodo } from "../../portals/glassbox/js/todo.js?v=20261202-todo-auth";
+import { mountCarrierPricing, reloadCarrierPricing } from "../../portals/carrier-pricing/js/mount.js?v=20261202-todo-auth";
 import {
   canRevealDatSecrets,
   getAccessToken,
@@ -42,9 +42,9 @@ import {
   isAuthConfigured,
   signInPopup,
   signOut,
-} from "./auth.js?v=20261123-outlook-mail";
+} from "./auth.js?v=20261202-todo-auth";
 import { AUTH_ALLOWED_DOMAIN, AUTH_CLIENT_ID, AUTH_TENANT_ID } from "./auth-config.js?v=20260915-app3";
-import { fetchRack, rackAuthHeaders, recordActivity, testRackConnection, RACK_ORIGIN } from "./ftp-rack.js?v=20261130-quiet-probe";
+import { fetchRack, rackAuthHeaders, recordActivity, testRackConnection, RACK_ORIGIN } from "./ftp-rack.js?v=20261202-todo-auth";
 import { loadLocalWeather, weatherCardHtml } from "./weather.js?v=20261123-zip-16150";
 import {
   allowsAction,
@@ -62,7 +62,7 @@ import {
   resetPermissions,
   viewAsFirstName,
   viewingAs,
-} from "./permissions.js?v=20261123-outlook-mail";
+} from "./permissions.js?v=20261202-todo-auth";
 
 const DATE_COLS = ["INVOICE DATE", "ACTUAL SHIP DATE", "ACTUAL DELIVERY DATE", "EXPECTED SHIP DATE"];
 const NEWS_FEEDS = [

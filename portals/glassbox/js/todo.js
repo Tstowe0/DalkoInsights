@@ -11,7 +11,7 @@ import {
   SCHEDULED_REPORTS,
 } from "./report-schedule.js?v=20261123-builtin";
 import { confirmDialog } from "../../../shared/js/dialog.js?v=20261006-nobrand";
-import { RACK_ORIGIN, rackAuthHeaders } from "../../../shared/js/ftp-rack.js?v=20261123-outlook-mail";
+import { rackFetch } from "../../../shared/js/ftp-rack.js?v=20261202-todo-auth";
 
 const SCHEDULED_DONE_KEY = "glassbox.todo.scheduled.v1";
 const DAILY_DONE_KEY = "glassbox.todo.daily.v1";
@@ -347,17 +347,18 @@ function openTodoForm(current, day, boardTitle, save) {
   });
 }
 
+/** @param {unknown} error */
+function needsSignIn(error) {
+  if (error && typeof error === "object" && "status" in error && error.status === 401) return true;
+  return /sign in/i.test(error instanceof Error ? error.message : "");
+}
+
 /**
  * @param {string} path
  * @param {RequestInit} [options]
  */
 async function rackJson(path, options = {}) {
-  const headers = await rackAuthHeaders(options.body ? { "Content-Type": "application/json" } : {});
-  const res = await fetch(`${RACK_ORIGIN}${path}`, {
-    ...options,
-    cache: "no-store",
-    headers: { ...headers, ...(options.headers || {}) },
-  });
+  const res = await rackFetch(path, options);
   let payload = {};
   try {
     payload = await res.json();
@@ -816,7 +817,7 @@ export function mountSidebarTodo(host, opts = {}) {
           note = error instanceof Error ? error.message : "Insights did not answer.";
           paint();
         }
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await new Promise((resolve) => setTimeout(resolve, needsSignIn(error) ? 15000 : 3000));
       }
     }
   }
@@ -837,13 +838,16 @@ export function mountSidebarTodo(host, opts = {}) {
       if (boardId) void follow(boardId);
     } catch (error) {
       if (opts.signal?.aborted) return;
-      boards = [];
-      opened = true;
-      boardId = "";
-      serverReady = false;
+      if (!boards.length) {
+        opened = true;
+        boardId = "";
+        serverReady = false;
+      }
       note = error instanceof Error ? error.message : "Could not load to-do lists.";
       fillBoards();
       paint();
+      await new Promise((resolve) => setTimeout(resolve, needsSignIn(error) ? 15000 : 5000));
+      if (!opts.signal?.aborted) void loadBoards();
     }
   }
 
