@@ -1,4 +1,4 @@
-import { mountTrackingDailyReport } from "../_shared/client-reports.js?v=20261027-titlebar";
+import { mountTrackingDailyReport } from "../_shared/client-reports.js?v=20261201-reportbar";
 import { FCA_EXCLUDE } from "../_shared/tracking-layout.js";
 import { fmtSlashMDY } from "../_shared/mailto.js";
 

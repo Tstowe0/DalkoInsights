@@ -2,7 +2,7 @@ import { mountFileTool } from "../_shared/file-ui.js?v=20261027-titlebar";
 import { downloadWorkbook, ensureXlsx, readCellA1, readFileBuffer } from "../_shared/excel.js";
 import { prevMonthNameYear } from "../_shared/mailto.js";
 import { prevMonthRange } from "../_shared/report-helpers.js";
-import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261020-ttx15";
+import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261202-reportbar";
 import { buildTtxWorkbook } from "./ttx-accessorial.js?v=20261020-ttx14";
 
 export const meta = {
@@ -79,6 +79,10 @@ Workflow:
           step: "read",
           title: "Building TTX report",
           detail: "Reading the TMS data dump and building the city scorecards.",
+          steps: [
+            ["read", "Read the data dump"],
+            ["build", "Build the workbook"],
+          ],
         });
         await new Promise((resolve) => requestAnimationFrame(() => resolve()));
         const built = await buildTtxWorkbook(buffer);

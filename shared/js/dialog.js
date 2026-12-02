@@ -150,6 +150,36 @@ const PROGRESS_STEPS = [
   ["build", "Build the workbook"],
 ];
 
+/** @type {[string, string][]} */
+let activeSteps = PROGRESS_STEPS;
+
+/**
+ * @param {string} value
+ */
+function escapeProgress(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/**
+ * @param {HTMLElement} el
+ * @param {[string, string][]} steps
+ */
+function renderProgressSteps(el, steps) {
+  activeSteps = steps;
+  const list = el.querySelector(".app-progress-steps");
+  if (!list) return;
+  const signature = steps.map(([id]) => id).join("\n");
+  if (list.getAttribute("data-signature") === signature) return;
+  list.setAttribute("data-signature", signature);
+  list.innerHTML = steps
+    .map(([id, label]) => `<li data-progress-step="${escapeProgress(id)}"><span>${escapeProgress(label)}</span></li>`)
+    .join("");
+}
+
 function ensureProgress() {
   if (progressRoot) return progressRoot;
   progressRoot = document.createElement("div");
@@ -182,10 +212,11 @@ function ensureProgress() {
 }
 
 /**
- * @param {{ step?: string, title?: string, detail?: string, done?: number, total?: number }} update
+ * @param {{ step?: string, title?: string, detail?: string, done?: number, total?: number, steps?: [string, string][] }} update
  */
 export function updateProgress(update) {
   const el = ensureProgress();
+  renderProgressSteps(el, update.steps?.length ? update.steps : PROGRESS_STEPS);
   const title = el.querySelector("#app-progress-title");
   const detail = el.querySelector("#app-progress-detail");
   const fill = /** @type {HTMLElement | null} */ (el.querySelector("[data-progress-fill]"));
@@ -194,7 +225,7 @@ export function updateProgress(update) {
   if (title && update.title) title.textContent = update.title;
   if (detail) detail.textContent = update.detail || "";
 
-  const stepIndex = PROGRESS_STEPS.findIndex(([id]) => id === update.step);
+  const stepIndex = activeSteps.findIndex(([id]) => id === update.step);
   el.querySelectorAll("[data-progress-step]").forEach((item, index) => {
     item.classList.toggle("is-done", stepIndex > index);
     item.classList.toggle("is-active", stepIndex === index);

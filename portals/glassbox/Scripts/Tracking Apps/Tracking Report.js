@@ -2,7 +2,7 @@ import { mountFileTool } from "../_shared/file-ui.js?v=20261027-titlebar";
 import { ensureXlsx, readFileBuffer, readCellA1, workbookToObjects, downloadWorkbook } from "../_shared/excel.js?v=20260916-xlsxstyle";
 import { applyClientReportStyle, rowsToSheetWorkbook } from "../_shared/report-format.js?v=20261123-tracking";
 import { normKey } from "../_shared/report-helpers.js";
-import { confirmDialog } from "../../../../shared/js/dialog.js?v=20261006-nobrand";
+import { closeProgress, confirmDialog, updateProgress } from "../../../../shared/js/dialog.js?v=20261202-reportbar";
 
 export const meta = {
   id: "Tracking Report",
@@ -258,7 +258,19 @@ Color legend:
         }
       }
 
-      const { rows, headers } = workbookToObjects(buffer, { asText: true });
+      const steps = /** @type {[string, string][]} */ ([
+        ["read", "Read the file"],
+        ["build", "Build the workbook"],
+      ]);
+      const showProgress = async (step, detail) => {
+        updateProgress({ step, detail, steps, title: "Building Tracking Report" });
+        await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      };
+
+      try {
+        await showProgress("read", "Reading the tracking report.");
+        await showProgress("build", "Building the workbook.");
+        const { rows, headers } = workbookToObjects(buffer, { asText: true });
       const today = todayNy();
       const built = buildLayout(rows, headers, today);
       const base = `Tracking Report ${stamp(today)}`;
@@ -275,6 +287,9 @@ Color legend:
       downloadWorkbook(workbook, `${base}.xlsx`);
       ui.setStatus("Complete");
       ctx.log(`Tracking Report: kept ${built.rows.length.toLocaleString()} of ${rows.length.toLocaleString()} rows → ${base}.xlsx`);
+      } finally {
+        closeProgress();
+      }
     },
   });
 }

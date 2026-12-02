@@ -24,7 +24,27 @@ import {
   VETPET_EXCLUDE,
   todayNy,
 } from "./tracking-layout.js";
-import { mountFileTool } from "./file-ui.js?v=20261027-titlebar";
+import { mountFileTool } from "./file-ui.js?v=20261201-phiniafuel";
+import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261202-reportbar";
+
+/** Steps for a report that reads a file and writes a workbook. Marmon keeps its own list. */
+const REPORT_STEPS = /** @type {[string, string][]} */ ([
+  ["read", "Read the file"],
+  ["build", "Build the workbook"],
+]);
+
+/**
+ * @param {string} title
+ * @param {{ step?: string, detail?: string, done?: number, total?: number }} update
+ */
+async function showReportProgress(title, update) {
+  updateProgress({
+    title: `Building ${title}`,
+    steps: REPORT_STEPS,
+    ...update,
+  });
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
 
 /**
  * Dump-style report with optional filters + Python-parity styling.
@@ -65,6 +85,7 @@ export function mountDumpFilterReport(parent, ctx, cfg) {
    * @param {{ setStatus: (t: string) => void }} ui
    */
   const produce = async (files, ui) => {
+    await showReportProgress(title, { step: "read", detail: "Reading the file." });
     await ensureXlsx();
     const buffer = await readFileBuffer(files[0]);
     if (requireClientNameA1 && readCellA1(buffer).toUpperCase() !== "CLIENT NAME") {
@@ -78,6 +99,8 @@ export function mountDumpFilterReport(parent, ctx, cfg) {
       }
       ctx.log("Warning: A1 may not be CLIENT NAME — continuing after confirm.");
     }
+
+    await showReportProgress(title, { step: "build", detail: "Building the workbook." });
 
     if (buildWorkbook) {
       const built = await buildWorkbook(buffer, {
@@ -205,21 +228,29 @@ export function mountDumpFilterReport(parent, ctx, cfg) {
     runLabel,
     howto,
     async onRun(files, ui) {
-      const built = await produce(files, ui);
-      if (!built) return;
-      downloadWorkbook(built.workbook, built.name);
-      ui.setStatus(`Saved ${built.name}`);
-      ctx.log(`${title}: ${built.rowCount.toLocaleString()} rows → ${built.name}`);
+      try {
+        const built = await produce(files, ui);
+        if (!built) return;
+        downloadWorkbook(built.workbook, built.name);
+        ui.setStatus(`Saved ${built.name}`);
+        ctx.log(`${title}: ${built.rowCount.toLocaleString()} rows → ${built.name}`);
+      } finally {
+        closeProgress();
+      }
     },
     async onSend(files, ui) {
       if (typeof confirmSend === "function" && !(await confirmSend())) {
         ui.setStatus("Send cancelled.");
         return;
       }
-      ui.setStatus("Building the file…");
-      const built = await produce(files, ui);
-      if (!built || typeof onSend !== "function") return;
-      await onSend(built, ui);
+      try {
+        ui.setStatus("Building the file…");
+        const built = await produce(files, ui);
+        if (!built || typeof onSend !== "function") return;
+        await onSend(built, ui);
+      } finally {
+        closeProgress();
+      }
     },
   });
 }
@@ -258,68 +289,74 @@ export function mountTrackingDailyReport(parent, ctx, cfg) {
     stepStyle,
     howto,
     async onRun(files, ui) {
-      await ensureXlsx();
-      const buffer = await readFileBuffer(files[0]);
-      const a1 = readCellA1(buffer).toUpperCase();
-      if (a1 !== "CLIENT") {
-        const ok = window.confirm(
-          "Cell A1 is not Client — this may not be a Tracking Report.\n\nClick OK to run anyway, or Cancel to abort."
-        );
-        if (!ok) {
-          ui.setStatus("Ready");
-          ctx.log(`${title}: aborted (A1 check).`);
-          return;
+      try {
+        await showReportProgress(title, { step: "read", detail: "Reading the tracking report." });
+        await ensureXlsx();
+        const buffer = await readFileBuffer(files[0]);
+        const a1 = readCellA1(buffer).toUpperCase();
+        if (a1 !== "CLIENT") {
+          const ok = window.confirm(
+            "Cell A1 is not Client — this may not be a Tracking Report.\n\nClick OK to run anyway, or Cancel to abort."
+          );
+          if (!ok) {
+            ui.setStatus("Ready");
+            ctx.log(`${title}: aborted (A1 check).`);
+            return;
+          }
+          ctx.log("Warning: A1 may not be a Tracking Report header — continuing after confirm.");
         }
-        ctx.log("Warning: A1 may not be a Tracking Report header — continuing after confirm.");
-      }
-      const { rows, headers: sourceHeaders } = workbookToObjects(buffer, { asText: true });
-      const built = buildTrackingLayout(rows, {
-        excludeStatuses,
-        ltlExact,
-        dropPickupAndClient,
-        highlight,
-        sourceHeaders,
-      });
+        await showReportProgress(title, { step: "build", detail: "Building the workbook." });
+        const { rows, headers: sourceHeaders } = workbookToObjects(buffer, { asText: true });
+        const built = buildTrackingLayout(rows, {
+          excludeStatuses,
+          ltlExact,
+          dropPickupAndClient,
+          highlight,
+          sourceHeaders,
+        });
 
-      const today = todayNy();
-      const name =
-        typeof filename === "function" ? filename({ today, fmtMDY }) : filename;
-      const sheet =
-        typeof sheetName === "function"
-          ? sheetName({ today, fmtMDY })
-          : sheetName || `Daily Shipments for ${fmtMDY(today)}`;
+        const today = todayNy();
+        const name =
+          typeof filename === "function" ? filename({ today, fmtMDY }) : filename;
+        const sheet =
+          typeof sheetName === "function"
+            ? sheetName({ today, fmtMDY })
+            : sheetName || `Daily Shipments for ${fmtMDY(today)}`;
 
-      const headers = built.rows[0]
-        ? Object.keys(built.rows[0])
-        : built.headers?.length
-          ? built.headers
-          : sourceHeaders;
-      const wb = rowsToSheetWorkbook(built.rows, String(sheet).slice(0, 31), headers);
+        const headers = built.rows[0]
+          ? Object.keys(built.rows[0])
+          : built.headers?.length
+            ? built.headers
+            : sourceHeaders;
+        const wb = rowsToSheetWorkbook(built.rows, String(sheet).slice(0, 31), headers);
 
-      /** @type {import("./report-format.js").ReportStyleOpts} */
-      const style = {
-        headerFill: XL.HEADER,
-        zebraGrey: XL.ZEBRA_TRACK,
-        zebraWhite: XL.WHITE,
-        zebra: true,
-        wrap: true,
-        fixedColWidth: 20,
-      };
+        /** @type {import("./report-format.js").ReportStyleOpts} */
+        const style = {
+          headerFill: XL.HEADER,
+          zebraGrey: XL.ZEBRA_TRACK,
+          zebraWhite: XL.WHITE,
+          zebra: true,
+          wrap: true,
+          fixedColWidth: 20,
+        };
 
-      if (highlight && built.expCol) {
-        const colIdx = headers.findIndex((h) => h === built.expCol);
-        if (colIdx >= 0) {
-          style.cellHighlights = {
-            col: colIdx,
-            rows: highlightMap(built.todayRows, built.lateRows),
-          };
+        if (highlight && built.expCol) {
+          const colIdx = headers.findIndex((h) => h === built.expCol);
+          if (colIdx >= 0) {
+            style.cellHighlights = {
+              col: colIdx,
+              rows: highlightMap(built.todayRows, built.lateRows),
+            };
+          }
         }
-      }
 
-      applyClientReportStyle(wb, style);
-      downloadWorkbook(wb, name);
-      ui.setStatus("Complete");
-      ctx.log(`${title}: ${built.rows.length.toLocaleString()} rows → ${name}`);
+        applyClientReportStyle(wb, style);
+        downloadWorkbook(wb, name);
+        ui.setStatus("Complete");
+        ctx.log(`${title}: ${built.rows.length.toLocaleString()} rows → ${name}`);
+      } finally {
+        closeProgress();
+      }
     },
   });
 }

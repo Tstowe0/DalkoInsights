@@ -3,6 +3,7 @@
  */
 
 import { mountAboutSlide } from "../_shared/about-slide.js";
+import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261202-reportbar";
 import {
   ensureXlsx,
   readFileBuffer,
@@ -287,17 +288,28 @@ export async function loadGui(parent, ctx) {
 
     try {
       await ensureXlsx();
-      const start = performance.now();
       const total = 5;
-      const status = (step, msg) => {
-        const pct = Math.round((step / total) * 100);
-        const bar = "█".repeat(Math.floor(pct / 10)) + "-".repeat(10 - Math.floor(pct / 10));
-        const elapsed = (performance.now() - start) / 1000;
-        const eta = step > 0 && step < total ? ((elapsed / step) * total - elapsed).toFixed(1) : "0.0";
-        ctx.log(`[${bar}] ${String(pct).padStart(3)}% | ${msg} | ETA: ${eta}s`);
+      const steps = /** @type {[string, string][]} */ ([
+        ["table", "Build the On Time table"],
+        ["reasons", "Collect carrier reasons"],
+        ["merge", "Merge carrier reasons"],
+        ["style", "Style the workbook"],
+        ["save", "Save the file"],
+      ]);
+      const status = async (step, msg) => {
+        updateProgress({
+          step: steps[step - 1][0],
+          steps,
+          title: "Building TTX On Time",
+          detail: msg,
+          done: step,
+          total,
+        });
+        ctx.log(msg);
+        await new Promise((resolve) => requestAnimationFrame(() => resolve()));
       };
 
-      status(1, "Building On Time table...");
+      await status(1, "Building On Time table...");
       /** @type {Record<string, unknown>[]} */
       let baseRows;
       /** @type {Record<string, unknown>[] | null} */
@@ -311,17 +323,17 @@ export async function loadGui(parent, ctx) {
         baseRows = normalizeExistingOnTimeOutput(base.rows, base.headers);
       }
 
-      status(2, "Collecting carrier reasons...");
+      await status(2, "Collecting carrier reasons...");
       /** @type {Record<string, string>[]} */
       const reasonMaps = [];
       if (carrier) {
         reasonMaps.push(collectReasonMap(carrier.rows, carrier.headers));
       }
 
-      status(3, "Merging carrier reasons...");
+      await status(3, "Merging carrier reasons...");
       const finalRows = mergeReasonsIntoOnTime(baseRows, reasonMaps, priorRows);
 
-      status(4, "Styling workbook...");
+      await status(4, "Styling workbook...");
       const emptyHeaders =
         base.mode === "dump"
           ? resolveOnTimeColumns(base.headers).cols
@@ -329,7 +341,7 @@ export async function loadGui(parent, ctx) {
       const wb = styleOnTimeExcel(finalRows, emptyHeaders);
 
       const name = `OnTime_${stampName()}.xlsx`;
-      status(5, `Export complete: ${name}`);
+      await status(5, `Export complete: ${name}`);
       downloadWorkbook(wb, name);
 
       ctx.log("----------------------------------------------");
@@ -337,6 +349,7 @@ export async function loadGui(parent, ctx) {
     } catch (err) {
       ctx.log(`Error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
+      closeProgress();
       setRunText("Run Report");
       syncRun();
     }

@@ -1,4 +1,4 @@
-import { mountDumpFilterReport } from "../_shared/client-reports.js?v=20261027-titlebar";
+import { mountDumpFilterReport } from "../_shared/client-reports.js?v=20261201-phiniafuel";
 import { prevMondayFriday, fmtSlashMDY } from "../_shared/mailto.js";
 import { workbookToObjects, formatPyDateTime } from "../_shared/excel.js";
 import { multiSheetWorkbook, applyClientReportStyle } from "../_shared/report-format.js";
@@ -52,9 +52,7 @@ function pickupKey(value) {
  * @param {Record<string, unknown>} row
  * @param {{ weeks: { date: string, price: number }[], bands: { rateFrom: number, rateTo: number, rate: number }[] }} tables
  */
-function splitAbfFuel(row, tables) {
-  const carrier = String(row.Carrier ?? "");
-  if (!/ABF/i.test(carrier)) return "skip";
+function splitMissingFuel(row, tables) {
   const fuelNow = money(row[" 405 - Fuel Surcharge"]);
   if (fuelNow !== null && fuelNow !== 0) return "skip";
   const linehaul = money(row.Linehaul);
@@ -110,10 +108,10 @@ async function loadFuelTables(run) {
   const log = run && run.log;
   if (typeof log === "function") {
     const added = Array.isArray(data.added) ? data.added : [];
-    if (added.length) log(`ABF fuel: added EIA ${added.join(", ")}.`);
-    if (data.needKey) log("ABF fuel: EIA_API_KEY is not on the rack. Stored weeks were used.");
-    else if (data.error) log(`ABF fuel: ${data.error}`);
-    else if (data.latest) log(`ABF fuel: EIA is current through ${data.latest}.`);
+    if (added.length) log(`Fuel: added EIA ${added.join(", ")}.`);
+    if (data.needKey) log("Fuel: EIA_API_KEY is not on the rack. Stored weeks were used.");
+    else if (data.error) log(`Fuel: ${data.error}`);
+    else if (data.latest) log(`Fuel: EIA is current through ${data.latest}.`);
   }
   return data;
 }
@@ -252,7 +250,7 @@ Workflow:
 2. Use Ship Dates covering the beginning of the year through last Saturday. (This gives us a YTD and previous week tabs in one process.)
 3. Upload that report into the tool.
 4. The tool will generate the final output with Year to Date and Previous Week tabs.
-5. ABF loads with no fuel are split from the weekly U.S. diesel average and the DALKO FSC table. The pickup date chooses the Monday. Fuel is that percent of the linehaul, and the linehaul drops by the same amount.
+5. Any load with no fuel is split from the weekly U.S. diesel average and the DALKO FSC table. Carrier does not matter. The pickup date chooses the Monday. Fuel is that percent of the linehaul, and the linehaul drops by the same amount. A load that already has fuel is left alone.
 6. Use Email External to prefill your email client with recipients and subject.
 7. All progress is reported in the launcher console.`,
     howto: {
@@ -271,19 +269,19 @@ Workflow:
         const notes = [];
         let split = 0;
         for (const item of mapped) {
-          const result = splitAbfFuel(item.row, tables);
+          const result = splitMissingFuel(item.row, tables);
           if (result === "split") split += 1;
           else if (result !== "skip") notes.push(result);
         }
-        log(`ABF fuel: split ${split.toLocaleString()} loads.`);
+        log(`Fuel: split ${split.toLocaleString()} loads that had no fuel.`);
         if (notes.length) {
           const shown = notes.slice(0, 8).join("; ");
           const more = notes.length > 8 ? ` (+${notes.length - 8} more)` : "";
-          log(`ABF fuel: left all-in: ${shown}${more}`);
+          log(`Fuel: left all-in: ${shown}${more}`);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : "The diesel tables could not be read.";
-        log(`ABF fuel: ${message} ABF loads were left all-in.`);
+        log(`Fuel: ${message} Loads that had no fuel were left all-in.`);
       }
 
       const today = startOfDay(new Date());

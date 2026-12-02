@@ -1,6 +1,6 @@
 import { mountFileTool } from "../_shared/file-ui.js?v=20261027-titlebar";
 import { readFileBuffer } from "../_shared/excel.js";
-import { confirmDialog } from "../../../../shared/js/dialog.js?v=20261006-nobrand";
+import { closeProgress, confirmDialog, updateProgress } from "../../../../shared/js/dialog.js?v=20261202-reportbar";
 
 export const meta = {
   id: "Phinia Operational Report",
@@ -1037,13 +1037,36 @@ If no carrier contains R&L, or a row has more than 6 pallets and the carrier is 
     buildExtra: (extra) => mountFilePickers(extra, selected),
     async onRun(_files, ui) {
       if (!selected.phinia || !selected.tracking) throw new Error("Both files are required");
-      const merged = await mergePhiniaOperationalReport(
-        await readFileBuffer(selected.phinia),
-        await readFileBuffer(selected.tracking)
-      );
-      const outName = `Phinia_Operational_Report_${reportStamp()}.xlsx`;
-      downloadBytes(merged.bytes, outName);
-      ctx.log(`Matched ${merged.matched.toLocaleString()} out of ${merged.dataRows.toLocaleString()} rows with Tracking Report data.`);
+      const steps = /** @type {[string, string][]} */ ([
+        ["read", "Read the files"],
+        ["build", "Build the workbook"],
+      ]);
+      updateProgress({
+        step: "read",
+        steps,
+        title: "Building Phinia Operational Report",
+        detail: "Reading the shipment list and the tracking report.",
+      });
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      let merged;
+      try {
+        updateProgress({
+          step: "build",
+          steps,
+          title: "Building Phinia Operational Report",
+          detail: "Matching carriers and building the workbook.",
+        });
+        merged = await mergePhiniaOperationalReport(
+          await readFileBuffer(selected.phinia),
+          await readFileBuffer(selected.tracking)
+        );
+        const outName = `Phinia_Operational_Report_${reportStamp()}.xlsx`;
+        downloadBytes(merged.bytes, outName);
+        ctx.log(`Matched ${merged.matched.toLocaleString()} out of ${merged.dataRows.toLocaleString()} rows with Tracking Report data.`);
+        ui.setStatus(`Report saved: ${outName}`);
+      } finally {
+        closeProgress();
+      }
 
       const hasIssues = merged.noRnl || merged.palletExceptions.length > 0;
       if (hasIssues) {
@@ -1057,7 +1080,6 @@ If no carrier contains R&L, or a row has more than 6 pallets and the carrier is 
           ctx.log("Exception report saved: OpsExceptions.xlsx");
         }
       }
-      ui.setStatus(`Report saved: ${outName}`);
     },
   });
 }

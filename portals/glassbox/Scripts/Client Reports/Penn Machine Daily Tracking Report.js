@@ -1,4 +1,4 @@
-import { mountTrackingDailyReport } from "../_shared/client-reports.js?v=20261027-titlebar";
+import { mountTrackingDailyReport } from "../_shared/client-reports.js?v=20261201-reportbar";
 import { fmtSlashMDY } from "../_shared/mailto.js";
 
 export const meta = {
