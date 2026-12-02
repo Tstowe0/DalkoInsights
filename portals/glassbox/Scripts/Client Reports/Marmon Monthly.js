@@ -1,9 +1,9 @@
-import { mountFileTool } from "../_shared/file-ui.js?v=20261116-dathigh";
+import { mountFileTool } from "../_shared/file-ui.js?v=20261202-invoiced";
 import { ensureXlsx, readFileBuffer, readCellA1, downloadBlob } from "../_shared/excel.js";
 import { prevMonthNameYear } from "../_shared/mailto.js";
 import { prevMonthRange } from "../_shared/report-helpers.js";
-import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261007-progress";
-import { MARMON_TABS, applyDumpMiles, applyLtlDumpFreight, applyMissingFuelShare, applyMissingLoadFuel, applyOtherEquipmentLoads, applyOtherEquipmentRates, applyTranscoEdmontonLoads, applyTranscoEdmontonRates, applyUtlxDatFreight, buildMarmonPackage, fillDatRates, fillMissingMiles, ferroRowsToXml, readFerroRows, readUtlxLoads, removeUnusedTruckRows, unusedTruckSheetRows, utlxRateRows } from "./marmon-freight.js?v=20261116-dathigh";
+import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261201-reportbar";
+import { MARMON_TABS, applyDumpMiles, applyLtlDumpFreight, applyMissingFuelShare, applyMissingLoadFuel, applyOtherEquipmentLoads, applyOtherEquipmentRates, applyTranscoEdmontonLoads, applyTranscoEdmontonRates, applyUtlxDatFreight, buildMarmonPackage, fillDatRates, fillMissingMiles, ferroRowsToXml, readFerroRows, readUtlxLoads, removeMarmonRows, utlxRateRows } from "./marmon-freight.js?v=20261202-invoiced";
 import { ltlMarkupCatalog, markupLabel } from "./marmon-ltl-markups.js?v=20261113-datfallback";
 
 export const meta = {
@@ -31,14 +31,44 @@ function loadTemplate() {
   return templatePromise;
 }
 
-/** The report always writes these five sheets, in workbook order. Master sheets stay out. */
-const OUTPUT_TABS = [
-  "TL Only Carrier Market Index",
-  "TL Only Fuel Price Volatility",
-  "LTL Only Carrier Market Index",
-  "LTL Only Fuel Price Volatility",
-  "Full Data Dump",
+/** Sheet choices, in workbook order. Carrier Market and Fuel Market are truckload and LTL together. */
+const SHEET_CHOICES = [
+  { name: "Carrier Market", label: "Carrier Market", on: true },
+  { name: "Fuel Market", label: "Fuel Market", on: true },
+  { name: "TL Only Carrier Market Index", label: "TL Market", on: false },
+  { name: "TL Only Fuel Price Volatility", label: "TL Fuel", on: false },
+  { name: "LTL Only Carrier Market Index", label: "LTL Market", on: false },
+  { name: "LTL Only Fuel Price Volatility", label: "LTL Fuel", on: false },
+  { name: "Full Data Dump", label: "Data", on: true },
 ];
+
+/**
+ * @param {HTMLElement} extra
+ */
+function selectedSheets(extra) {
+  return [...extra.querySelectorAll("input[data-marmon-sheet]:checked")].map((input) => /** @type {HTMLInputElement} */ (input).value);
+}
+
+/**
+ * @param {{ unused: number, invoiced: number }} counts
+ * @param {boolean} needsDump
+ */
+function removedLineDetail(counts, needsDump) {
+  /** @type {string[]} */
+  const parts = [];
+  if (counts.unused) {
+    parts.push(`${counts.unused.toLocaleString()} Truck Ordered Not Used line${counts.unused === 1 ? "" : "s"}`);
+  }
+  if (counts.invoiced) {
+    parts.push(`${counts.invoiced.toLocaleString()} Invoiced line${counts.invoiced === 1 ? "" : "s"}`);
+  }
+  if (!parts.length) {
+    return needsDump
+      ? "Reading the TMS data dump and placing each shipment on the Full Data Dump layout."
+      : "Reading the TMS data dump for the UTLX site section.";
+  }
+  return `Removed ${parts.join(" and ")} before reading the dump.`;
+}
 
 /**
  * @param {HTMLElement} extra
@@ -57,11 +87,11 @@ export function includeDatRates(extra) {
  */
 export async function buildMarmonWorkbook(buffer, include, onProgress, includeDat = true) {
   const tabs = MARMON_TABS.filter((name) => include.includes(name));
-  if (!tabs.length) throw new Error("Select at least one tab to include.");
+  if (!tabs.length) throw new Error("Select at least one sheet.");
 
   const needsDump = tabs.includes("Full Data Dump");
-  const needsUtlx = tabs.some((name) => name.endsWith("Carrier Market Index"));
-  const needsFuel = tabs.some((name) => name.endsWith("Fuel Price Volatility"));
+  const needsUtlx = tabs.some((name) => name === "Carrier Market" || name.endsWith("Carrier Market Index"));
+  const needsFuel = tabs.some((name) => name === "Fuel Market" || name.endsWith("Fuel Price Volatility"));
   /** @type {string | undefined} */
   let sheetXml;
   let rowCount = 0;
@@ -75,23 +105,19 @@ export async function buildMarmonWorkbook(buffer, include, onProgress, includeDa
     await onProgress?.({
       step: "read",
       title: "Building Marmon report",
-      detail: "Removing Truck Ordered Not Used lines before the report reads the dump.",
+      detail: "Removing Truck Ordered Not Used and Invoiced lines before the report reads the dump.",
     });
     await ensureXlsx();
     const XLSX = globalThis.XLSX;
     const dumpWb = XLSX.read(buffer, { type: "array", cellDates: true });
     dumpSheet = dumpWb.Sheets[dumpWb.SheetNames[0]];
     if (!dumpSheet) throw new Error("The data dump has no worksheet.");
-    const removed = removeUnusedTruckRows(dumpSheet, XLSX);
-    unusedTrucks = unusedTruckSheetRows(dumpSheet, XLSX);
+    const removed = removeMarmonRows(dumpSheet, XLSX);
+    unusedTrucks = new Set();
     await onProgress?.({
       step: "read",
       title: "Building Marmon report",
-      detail: removed
-        ? `Removed ${removed.toLocaleString()} Truck Ordered Not Used line${removed === 1 ? "" : "s"} before reading the dump.`
-        : needsDump
-          ? "Reading the TMS data dump and placing each shipment on the Full Data Dump layout."
-          : "Reading the TMS data dump for the UTLX site section.",
+      detail: removedLineDetail(removed, needsDump),
     });
     if (needsUtlx || needsFuel || needsDump) utlxLoads = readUtlxLoads(dumpSheet, XLSX);
     if (utlxLoads) utlxLoads = utlxLoads.filter((load) => !unusedTrucks.has(load.sheetRow));
@@ -310,7 +336,7 @@ export async function loadGui(parent, ctx) {
     title: meta.title,
     category: meta.category,
     instructions: `Concept:
-Builds the Marmon Master Freight Analysis workbook from a TMS data dump. The workbook includes both TL sheets, both LTL sheets, and Full Data Dump. Full Data Dump uses the Ferroworks columns, teal header, and alternating white and grey rows. Column A is Record #, the sheet row, so a sort can be undone. A truckload line is priced in Dat Freight and Dat Fuel. An LTL line is priced in LTL Market Freight and LTL Market Fuel, columns BW and BX.
+Builds the Marmon Master Freight Analysis workbook from a TMS data dump. Carrier Market, Fuel Market, and Data start on. Carrier Market and Fuel Market use the same layout as the TL and LTL sheets and count truckload and LTL together. Full Data Dump uses the Ferroworks columns, teal header, and alternating white and grey rows. Column A is Record #, the sheet row, so a sort can be undone. A truckload line is priced in Dat Freight and Dat Fuel. An LTL line is priced in LTL Market Freight and LTL Market Fuel, columns BW and BX.
 
 Workflow:
 1. Run a TMS Data Dump for Marmon for the previous month (Invoice Date). Run on the 1st of the month or near that.
@@ -327,14 +353,14 @@ Workflow:
     layout: "board",
     runLabel: "Run Report",
     board: {
-      lead: "Builds the Marmon Master Freight Analysis workbook from a TMS data dump. The workbook includes both TL sheets, both LTL sheets, and Full Data Dump.",
+      lead: "Builds the Marmon Master Freight Analysis workbook from a TMS data dump. Carrier Market and Fuel Market count truckload and LTL together.",
       upload: {
         title: "Upload TMS Data Dump",
         text: "Select the TMS data dump for the previous month (Invoice Date). Run on the 1st of the month or near that.",
       },
       reports: {
         title: "How To Run",
-        text: "The workbook includes both TL sheets, both LTL sheets, and the Full Data Dump.",
+        text: "Choose the sheets to include. Carrier Market, Fuel Market, and Data start on.",
       },
       run: {
         title: "Run & Email",
@@ -347,6 +373,16 @@ Workflow:
     },
     buildExtra(extra) {
       extra.innerHTML = `
+        <fieldset class="marmon-tab-options">
+          <legend>Sheets</legend>
+          ${SHEET_CHOICES.map(
+            (sheet) => `
+              <label class="gb-board-check">
+                <input type="checkbox" data-marmon-sheet value="${escapeHtml(sheet.name)}"${sheet.on ? " checked" : ""} />
+                ${escapeHtml(sheet.label)}
+              </label>`
+          ).join("")}
+        </fieldset>
         <label class="gb-board-switch">
           <span>
             <strong>Include DAT Rates</strong>
@@ -396,7 +432,7 @@ Workflow:
       try {
         const built = await buildMarmonWorkbook(
           buffer,
-          OUTPUT_TABS,
+          selectedSheets(ui.extra),
           async (update) => {
             updateProgress(update);
             await new Promise((resolve) => requestAnimationFrame(() => resolve()));

@@ -287,13 +287,18 @@ function rowIsUnusedTruck(sheet, XLSX, row, cols) {
 }
 
 /**
- * Delete unused-truck rows from the dump before any report step reads them.
+ * @param {unknown} value
+ */
+export function isInvoicedStatus(value) {
+  return String(value ?? "").trim().toUpperCase() === "INVOICED";
+}
+
+/**
  * @param {object} sheet
  * @param {{ utils: { decode_range: Function, encode_cell: Function } }} XLSX
- * @returns {number}
+ * @param {Set<number>} rows
  */
-export function removeUnusedTruckRows(sheet, XLSX) {
-  const rows = unusedTruckSheetRows(sheet, XLSX);
+function clearSheetRows(sheet, XLSX, rows) {
   if (!rows.size || !sheet?.["!ref"]) return 0;
   const range = XLSX.utils.decode_range(sheet["!ref"]);
   for (const row of rows) {
@@ -302,6 +307,16 @@ export function removeUnusedTruckRows(sheet, XLSX) {
     }
   }
   return rows.size;
+}
+
+/**
+ * Delete unused-truck rows from the dump before any report step reads them.
+ * @param {object} sheet
+ * @param {{ utils: { decode_range: Function, encode_cell: Function } }} XLSX
+ * @returns {number}
+ */
+export function removeUnusedTruckRows(sheet, XLSX) {
+  return clearSheetRows(sheet, XLSX, unusedTruckSheetRows(sheet, XLSX));
 }
 
 /**
@@ -329,6 +344,47 @@ export function unusedTruckSheetRows(sheet, XLSX) {
     if (rowIsUnusedTruck(sheet, XLSX, r, cols)) found.add(r);
   }
   return found;
+}
+
+/**
+ * Sheet rows whose Status is INVOICED. The match is the whole status.
+ * @param {object} sheet
+ * @param {{ utils: { decode_range: Function, encode_cell: Function } }} XLSX
+ * @returns {Set<number>}
+ */
+export function invoicedSheetRows(sheet, XLSX) {
+  /** @type {Set<number>} */
+  const found = new Set();
+  const ref = sheet?.["!ref"];
+  if (!ref) return found;
+  const range = XLSX.utils.decode_range(ref);
+  /** @type {string[]} */
+  const headers = [];
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const cell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c })];
+    headers.push(String(cell?.v ?? "").trim());
+  }
+  const index = headers.findIndex((name) => name.toUpperCase().replace(/\s+/g, "") === "STATUS");
+  if (index < 0) return found;
+  const col = range.s.c + index;
+  for (let r = range.s.r + 1; r <= range.e.r; r++) {
+    const cell = sheet[XLSX.utils.encode_cell({ r, c: col })];
+    if (isInvoicedStatus(cell?.v) || isInvoicedStatus(cell?.w)) found.add(r);
+  }
+  return found;
+}
+
+/**
+ * Delete unused-truck and Invoiced rows before any report step reads the dump.
+ * @param {object} sheet
+ * @param {{ utils: { decode_range: Function, encode_cell: Function } }} XLSX
+ */
+export function removeMarmonRows(sheet, XLSX) {
+  const unused = unusedTruckSheetRows(sheet, XLSX);
+  const invoiced = invoicedSheetRows(sheet, XLSX);
+  const drop = new Set([...unused, ...invoiced]);
+  clearSheetRows(sheet, XLSX, drop);
+  return { unused: unused.size, invoiced: invoiced.size };
 }
 
 /** Ferroworks Daily Shipment Report columns, mapped from a TMS data dump. */
@@ -1589,10 +1645,10 @@ async function putZipText(entries, name, data) {
   };
 }
 
-/** Output tabs, in workbook order. */
+/** Output tabs, in workbook order. Carrier Market and Fuel Market are truckload and LTL together. */
 export const MARMON_TABS = [
-  "Master Carrier Market Index",
-  "Master Fuel Price Volatility",
+  "Carrier Market",
+  "Fuel Market",
   "TL Only Carrier Market Index",
   "TL Only Fuel Price Volatility",
   "LTL Only Carrier Market Index",
@@ -1600,22 +1656,29 @@ export const MARMON_TABS = [
   "Full Data Dump",
 ];
 
+/** The template still stores the original Master tab names. */
+function applyCombinedNames(xml) {
+  return xml
+    .replaceAll('name="Master Carrier Market Index"', 'name="Carrier Market"')
+    .replaceAll('name="Master Fuel Price Volatility"', 'name="Fuel Market"');
+}
+
 /** Carrier index sheets share one printer-settings part. */
 const PRINTER_PART = "xl/printerSettings/printerSettings1.bin";
 const PRINTER_TABS = [
-  "Master Carrier Market Index",
+  "Carrier Market",
   "TL Only Carrier Market Index",
   "LTL Only Carrier Market Index",
 ];
 
 /** @type {Record<string, { part: string, relId: string, extras: string[] }>} */
 const TAB_PARTS = {
-  "Master Carrier Market Index": {
+  "Carrier Market": {
     part: "xl/worksheets/sheet1.xml",
     relId: "rId1",
     extras: ["xl/worksheets/_rels/sheet1.xml.rels"],
   },
-  "Master Fuel Price Volatility": {
+  "Fuel Market": {
     part: "xl/worksheets/sheet2.xml",
     relId: "rId2",
     extras: [],
@@ -2170,7 +2233,7 @@ function writeAggregatedTotal(xml, strings, grand, numberStyles) {
 }
 
 const FUEL_TABS = [
-  "Master Fuel Price Volatility",
+  "Fuel Market",
   "TL Only Fuel Price Volatility",
   "LTL Only Fuel Price Volatility",
 ];
@@ -2444,7 +2507,7 @@ async function selectOpeningSheet(entries, firstPart) {
  */
 export async function buildMarmonPackage(templateBytes, opts) {
   const included = MARMON_TABS.filter((name) => opts.include.includes(name));
-  if (!included.length) throw new Error("Select at least one tab to include.");
+  if (!included.length) throw new Error("Select at least one sheet.");
 
   const entries = readZip(templateBytes);
   if (opts.utlxLoads) {
@@ -2509,7 +2572,7 @@ export async function buildMarmonPackage(templateBytes, opts) {
   if (!PRINTER_TABS.some((name) => included.includes(name))) drop.add(PRINTER_PART);
   const kept = entries.filter((entry) => !drop.has(entry.name));
 
-  const workbook = await readEntryText(kept, "xl/workbook.xml");
+  const workbook = applyCombinedNames(await readEntryText(kept, "xl/workbook.xml"));
   const rels = await readEntryText(kept, "xl/_rels/workbook.xml.rels");
   const types = await readEntryText(kept, "[Content_Types].xml");
   const app = await readEntryText(kept, "docProps/app.xml");
