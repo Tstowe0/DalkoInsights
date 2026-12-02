@@ -347,12 +347,13 @@ export function unusedTruckSheetRows(sheet, XLSX) {
 }
 
 /**
- * Sheet rows whose Status is INVOICED. The match is the whole status.
+ * Data rows whose Status is not INVOICED. Blank rows are ignored.
+ * The report keeps only Invoiced loads.
  * @param {object} sheet
  * @param {{ utils: { decode_range: Function, encode_cell: Function } }} XLSX
  * @returns {Set<number>}
  */
-export function invoicedSheetRows(sheet, XLSX) {
+export function nonInvoicedSheetRows(sheet, XLSX) {
   /** @type {Set<number>} */
   const found = new Set();
   const ref = sheet?.["!ref"];
@@ -365,26 +366,39 @@ export function invoicedSheetRows(sheet, XLSX) {
     headers.push(String(cell?.v ?? "").trim());
   }
   const index = headers.findIndex((name) => name.toUpperCase().replace(/\s+/g, "") === "STATUS");
-  if (index < 0) return found;
+  if (index < 0) throw new Error("The data dump has no Status column.");
   const col = range.s.c + index;
   for (let r = range.s.r + 1; r <= range.e.r; r++) {
-    const cell = sheet[XLSX.utils.encode_cell({ r, c: col })];
-    if (isInvoicedStatus(cell?.v) || isInvoicedStatus(cell?.w)) found.add(r);
+    let hasValue = false;
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+      if (cell && (cell.v != null && cell.v !== "" || cell.w)) {
+        hasValue = true;
+        break;
+      }
+    }
+    if (!hasValue) continue;
+    const status = sheet[XLSX.utils.encode_cell({ r, c: col })];
+    if (!isInvoicedStatus(status?.v) && !isInvoicedStatus(status?.w)) found.add(r);
   }
   return found;
 }
 
 /**
- * Delete unused-truck and Invoiced rows before any report step reads the dump.
+ * Keep Invoiced rows. Delete every other status, and unused-truck rows, before the report reads the dump.
  * @param {object} sheet
  * @param {{ utils: { decode_range: Function, encode_cell: Function } }} XLSX
  */
 export function removeMarmonRows(sheet, XLSX) {
   const unused = unusedTruckSheetRows(sheet, XLSX);
-  const invoiced = invoicedSheetRows(sheet, XLSX);
-  const drop = new Set([...unused, ...invoiced]);
+  const other = nonInvoicedSheetRows(sheet, XLSX);
+  let otherOnly = 0;
+  for (const row of other) {
+    if (!unused.has(row)) otherOnly += 1;
+  }
+  const drop = new Set([...unused, ...other]);
   clearSheetRows(sheet, XLSX, drop);
-  return { unused: unused.size, invoiced: invoiced.size };
+  return { unused: unused.size, other: otherOnly };
 }
 
 /** Ferroworks Daily Shipment Report columns, mapped from a TMS data dump. */
@@ -2484,6 +2498,39 @@ function writeAggregatedFuel(xml, strings, grand, styles) {
   return xml;
 }
 
+/** Rows 1–14 on the carrier market sheets are the empty Carrier Breakdown box. */
+const CARRIER_BREAKDOWN_ROWS = 14;
+
+/**
+ * Remove the Carrier Breakdown box and move the site tables up to row 1.
+ * @param {string} xml
+ */
+function dropCarrierBreakdown(xml) {
+  const drop = CARRIER_BREAKDOWN_ROWS;
+  let next = xml.replace(/<row\b[^>]*\br="(\d+)"[^>]*\/>/g, (tag, row) => (Number(row) <= drop ? "" : tag));
+  next = next.replace(/<row\b[^>]*\br="(\d+)"[^>]*>[\s\S]*?<\/row>/g, (tag, row) => (Number(row) <= drop ? "" : tag));
+  next = next.replace(/<row\b([^>]*?\br=")(\d+)"/g, (all, prefix, row) => {
+    const n = Number(row);
+    return n > drop ? `${prefix}${n - drop}"` : all;
+  });
+  next = next.replace(/\br="([A-Z]+)(\d+)"/g, (all, col, row) => {
+    const n = Number(row);
+    return n > drop ? `r="${col}${n - drop}"` : all;
+  });
+  next = next.replace(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\/>/g, (all, col1, row1, col2, row2) => {
+    const end = Number(row2);
+    if (end <= drop) return "";
+    return `<mergeCell ref="${col1}${Number(row1) - drop}:${col2}${end - drop}"/>`;
+  });
+  const mergeCount = (next.match(/<mergeCell /g) || []).length;
+  if (mergeCount) next = next.replace(/<mergeCells count="\d+"/, `<mergeCells count="${mergeCount}"`);
+  else next = next.replace(/<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>/, "");
+  next = next.replace(/<dimension ref="([A-Z]+)\d+:([A-Z]+)(\d+)"/, (_, startCol, endCol, endRow) => {
+    return `<dimension ref="${startCol}1:${endCol}${Math.max(1, Number(endRow) - drop)}"`;
+  });
+  return next;
+}
+
 /**
  * Excel opens on the first remaining sheet. Full Data Dump stays later in the book.
  * @param {ZipEntry[]} entries
@@ -2541,7 +2588,7 @@ export async function buildMarmonPackage(templateBytes, opts) {
       const mode = name.startsWith("LTL Only") ? "ltl" : name.startsWith("TL Only") ? "tl" : "all";
       const loads = opts.utlxLoads.filter((load) => keepEquipment(load, mode));
       const part = TAB_PARTS[name].part;
-      const xml = await readEntryText(entries, part);
+      const xml = dropCarrierBreakdown(await readEntryText(entries, part));
       await putZipText(entries, part, new TextEncoder().encode(fillUtlxBlock(xml, strings, loads, numberStyles)));
     }
     for (const name of FUEL_TABS) {

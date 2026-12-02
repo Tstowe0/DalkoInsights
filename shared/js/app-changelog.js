@@ -12,7 +12,8 @@ export const SHELL_RELEASES = [
     productId: "shell",
     version: "",
     items: [
-      "Marmon Monthly leaves out a load when Status is INVOICED. That line is removed before miles, DAT, and every sheet.",
+      "Marmon Monthly leaves the Carrier Breakdown box off the carrier market sheets. Those sheets start at Aggregated - Marmon Rail Companies.",
+      "Marmon Monthly keeps a load only when Status is INVOICED. Every other status is removed before miles, DAT, and every sheet.",
       "Marmon Monthly names the combined sheets Carrier Market and Fuel Market. Sheet choices are back on the page. Carrier Market, Fuel Market, and Data start on. TL and LTL start off.",
       "DALKO Fuel Calculator looks up the U.S. diesel average and DALKO fuel percent for a date, then splits a freight amount into the new linehaul and fuel.",
       "Phinia Weekly splits ABF loads that have no fuel. The pickup date selects the stored U.S. diesel Monday, the DALKO FSC table supplies the percent, and that percent comes out of the linehaul.",

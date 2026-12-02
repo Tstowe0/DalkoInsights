@@ -3,7 +3,7 @@
  * Matches desktop hover-slide / click-to-open behavior.
  */
 
-import { getToolAbout } from "./tool-abouts.js?v=20261202-invoiced";
+import { getToolAbout } from "./tool-abouts.js?v=20261202-invoicedonly";
 
 /**
  * @param {string} value

@@ -18,7 +18,7 @@ import { oceanicNightScene } from "./themes/oceanic-night.js";
 import { rainyDriveScene } from "./themes/rainy-drive.js?v=20261123-follow-truck";
 import { yuleNightScene } from "./themes/yule-night.js?v=20261120-hourly-sleigh";
 import { initTheme } from "./theme.js?v=20261123-slate-linen";
-import { filterReleases, mergeChangelogs } from "./app-changelog.js?v=20261202-invoiced";
+import { filterReleases, mergeChangelogs } from "./app-changelog.js?v=20261202-invoicedonly";
 import { getValue, parseCellDate, safeFloat } from "../../portals/dalko/js/data/context.js";
 import { getFilteredRows } from "../../portals/dalko/js/data/filters.js?v=20260916-bugsweep";
 import { rowMatchesAccessorialType } from "../../portals/dalko/js/analytics/accessorials.js?v=20261005-opcarrier";

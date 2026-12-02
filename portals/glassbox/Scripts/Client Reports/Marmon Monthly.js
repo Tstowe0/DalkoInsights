@@ -1,9 +1,9 @@
-import { mountFileTool } from "../_shared/file-ui.js?v=20261202-invoiced";
+import { mountFileTool } from "../_shared/file-ui.js?v=20261202-invoicedonly";
 import { ensureXlsx, readFileBuffer, readCellA1, downloadBlob } from "../_shared/excel.js";
 import { prevMonthNameYear } from "../_shared/mailto.js";
 import { prevMonthRange } from "../_shared/report-helpers.js";
 import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261201-reportbar";
-import { MARMON_TABS, applyDumpMiles, applyLtlDumpFreight, applyMissingFuelShare, applyMissingLoadFuel, applyOtherEquipmentLoads, applyOtherEquipmentRates, applyTranscoEdmontonLoads, applyTranscoEdmontonRates, applyUtlxDatFreight, buildMarmonPackage, fillDatRates, fillMissingMiles, ferroRowsToXml, readFerroRows, readUtlxLoads, removeMarmonRows, utlxRateRows } from "./marmon-freight.js?v=20261202-invoiced";
+import { MARMON_TABS, applyDumpMiles, applyLtlDumpFreight, applyMissingFuelShare, applyMissingLoadFuel, applyOtherEquipmentLoads, applyOtherEquipmentRates, applyTranscoEdmontonLoads, applyTranscoEdmontonRates, applyUtlxDatFreight, buildMarmonPackage, fillDatRates, fillMissingMiles, ferroRowsToXml, readFerroRows, readUtlxLoads, removeMarmonRows, utlxRateRows } from "./marmon-freight.js?v=20261202-invoicedonly";
 import { ltlMarkupCatalog, markupLabel } from "./marmon-ltl-markups.js?v=20261113-datfallback";
 
 export const meta = {
@@ -50,17 +50,17 @@ function selectedSheets(extra) {
 }
 
 /**
- * @param {{ unused: number, invoiced: number }} counts
+ * @param {{ unused: number, other: number }} counts
  * @param {boolean} needsDump
  */
 function removedLineDetail(counts, needsDump) {
   /** @type {string[]} */
   const parts = [];
+  if (counts.other) {
+    parts.push(`${counts.other.toLocaleString()} line${counts.other === 1 ? "" : "s"} that ${counts.other === 1 ? "is" : "are"} not Invoiced`);
+  }
   if (counts.unused) {
     parts.push(`${counts.unused.toLocaleString()} Truck Ordered Not Used line${counts.unused === 1 ? "" : "s"}`);
-  }
-  if (counts.invoiced) {
-    parts.push(`${counts.invoiced.toLocaleString()} Invoiced line${counts.invoiced === 1 ? "" : "s"}`);
   }
   if (!parts.length) {
     return needsDump
@@ -105,7 +105,7 @@ export async function buildMarmonWorkbook(buffer, include, onProgress, includeDa
     await onProgress?.({
       step: "read",
       title: "Building Marmon report",
-      detail: "Removing Truck Ordered Not Used and Invoiced lines before the report reads the dump.",
+      detail: "Keeping Invoiced lines. Removing every other status, and Truck Ordered Not Used lines, before the report reads the dump.",
     });
     await ensureXlsx();
     const XLSX = globalThis.XLSX;
