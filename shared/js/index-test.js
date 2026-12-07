@@ -28,7 +28,7 @@ import { launchTool } from "../../portals/glassbox/js/tool-loader.js?v=20261202-
 import { renderClientReports, renderSection, renderThemes } from "../../portals/glassbox/js/views.js?v=20261130-activity";
 import { mountSidebarCalendar } from "../../portals/glassbox/js/calendar.js?v=20261123-builtin";
 import { mountSidebarTodo } from "../../portals/glassbox/js/todo.js?v=20261202-todo-auth";
-import { mountCarrierPricing, reloadCarrierPricing } from "../../portals/carrier-pricing/js/mount.js?v=20261202-todo-auth";
+import { mountCarrierPricing, reloadCarrierPricing } from "../../portals/carrier-pricing/js/mount.js?v=20261207-carrier-grant";
 import {
   canRevealDatSecrets,
   getAccessToken,
@@ -62,7 +62,7 @@ import {
   resetPermissions,
   viewAsFirstName,
   viewingAs,
-} from "./permissions.js?v=20261202-todo-auth";
+} from "./permissions.js?v=20261207-carrier-grant";
 
 const DATE_COLS = ["INVOICE DATE", "ACTUAL SHIP DATE", "ACTUAL DELIVERY DATE", "EXPECTED SHIP DATE"];
 const NEWS_FEEDS = [
@@ -2128,6 +2128,8 @@ function noteClick(button) {
   else recordActivity("run", name);
 }
 
+let carrierRetried = false;
+
 function setShellView(id) {
   if (id === "insights") insightsPage = snap().fileName ? snap().activeView || "home" : "home";
   const view = normalizeView(id);
@@ -2136,6 +2138,13 @@ function setShellView(id) {
   if (view === "home") next.searchParams.delete("view");
   else next.searchParams.set("view", target);
   history.replaceState(null, "", next);
+
+  if (view === "carrier-pricing" && !permissionsVerified() && !carrierRetried) {
+    carrierRetried = true;
+    void pullPermissions().finally(() => setShellView(id));
+    return;
+  }
+  carrierRetried = false;
 
   if (!allowsMenu(view) || (target !== view && !allowsInsightPage(target))) {
     const reason = view === "carrier-pricing" && !permissionsVerified()

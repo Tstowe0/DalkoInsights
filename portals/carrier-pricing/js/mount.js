@@ -4,7 +4,7 @@
  */
 
 import { getAccount } from "../../../shared/js/auth.js?v=20261202-todo-auth";
-import { allowsAction, allowsMenu } from "../../../shared/js/permissions.js?v=20261123-outlook-mail";
+import { allowsAction, allowsMenu } from "../../../shared/js/permissions.js?v=20261207-carrier-grant";
 import { RACK_ORIGIN, rackAuthHeaders } from "../../../shared/js/ftp-rack.js?v=20261202-todo-auth";
 
 const TYPES = ["New Carrier", "New Pricing Account", "Pricing Update", "Cancellation"];
