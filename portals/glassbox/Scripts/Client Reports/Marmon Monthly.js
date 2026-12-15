@@ -3,7 +3,7 @@ import { ensureXlsx, readFileBuffer, readCellA1, downloadBlob } from "../_shared
 import { prevMonthNameYear } from "../_shared/mailto.js";
 import { prevMonthRange } from "../_shared/report-helpers.js";
 import { closeProgress, updateProgress } from "../../../../shared/js/dialog.js?v=20261202-reportbar";
-import { MARMON_TABS, applyDumpMiles, applyLtlDumpFreight, applyMissingFuelShare, applyMissingLoadFuel, applyOtherEquipmentLoads, applyOtherEquipmentRates, applyTranscoEdmontonLoads, applyTranscoEdmontonRates, applyUtlxDatFreight, buildMarmonPackage, fillDatRates, fillMissingMiles, ferroRowsToXml, readFerroRows, readUtlxLoads, removeMarmonRows, utlxRateRows } from "./marmon-freight.js?v=20261202-invoicedonly";
+import { MARMON_TABS, applyDumpMiles, applyLtlDumpFreight, applyMissingFuelShare, applyMissingLoadFuel, applyOtherEquipmentLoads, applyOtherEquipmentRates, applyTranscoEdmontonLoads, applyTranscoEdmontonRates, applyUtlxDatFreight, buildMarmonPackage, fillDatRates, fillMissingMiles, ferroRowsToXml, readFerroRows, readUtlxLoads, removeMarmonRows, utlxRateRows } from "./marmon-freight.js?v=20261215-rowtag";
 import { ltlMarkupCatalog, markupLabel } from "./marmon-ltl-markups.js?v=20261113-datfallback";
 
 export const meta = {

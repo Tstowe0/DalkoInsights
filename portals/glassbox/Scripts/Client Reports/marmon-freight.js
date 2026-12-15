@@ -2508,10 +2508,10 @@ const CARRIER_BREAKDOWN_ROWS = 14;
 function dropCarrierBreakdown(xml) {
   const drop = CARRIER_BREAKDOWN_ROWS;
   let next = xml.replace(/<row\b[^>]*\br="(\d+)"[^>]*\/>/g, (tag, row) => (Number(row) <= drop ? "" : tag));
-  next = next.replace(/<row\b[^>]*\br="(\d+)"[^>]*>[\s\S]*?<\/row>/g, (tag, row) => (Number(row) <= drop ? "" : tag));
+  next = next.replace(/<row\b[^>]*\br="(\d+)"[^>]*[^/]>[\s\S]*?<\/row>/g, (tag, row) => (Number(row) <= drop ? "" : tag));
   next = next.replace(/<row\b([^>]*?\br=")(\d+)"/g, (all, prefix, row) => {
     const n = Number(row);
-    return n > drop ? `${prefix}${n - drop}"` : all;
+    return n > drop ? `<row${prefix}${n - drop}"` : all;
   });
   next = next.replace(/\br="([A-Z]+)(\d+)"/g, (all, col, row) => {
     const n = Number(row);
